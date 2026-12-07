@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>基岩服管理面板</title>
+<style>
+:root{--bg:#0f1418;--card:#171f26;--line:#243039;--txt:#e6edf3;--dim:#8b9aa8;--acc:#43d17c;--warn:#f0b34a;--bad:#e5534b;--blue:#4aa8f0}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:920px;margin:0 auto;padding:0 12px 90px}
+header{position:sticky;top:0;z-index:9;background:rgba(15,20,24,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:10px 12px}
+.hd{max-width:920px;margin:0 auto;display:flex;align-items:center;gap:10px}
+.logo{font-weight:700;font-size:16px}
+.pill{font-size:12px;padding:2px 9px;border-radius:999px;border:1px solid var(--line);color:var(--dim)}
+.pill.on{color:#0b1a10;background:var(--acc);border-color:var(--acc);font-weight:600}
+.pill.off{color:#ffd9d7;background:#4a1f1d;border-color:#6d2b28}
+.sp{flex:1}
+.tabs{display:flex;gap:6px;overflow:auto;padding:8px 0 0}
+.tabs button{white-space:nowrap;background:transparent;border:1px solid var(--line);color:var(--dim);padding:6px 12px;border-radius:8px;font-size:14px}
+.tabs button.on{color:var(--txt);border-color:var(--acc);background:#16261d}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
+.card h3{margin:0 0 10px;font-size:15px;color:var(--dim);font-weight:600;letter-spacing:.5px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.stat{background:#121a20;border:1px solid var(--line);border-radius:10px;padding:10px}
+.stat .k{font-size:12px;color:var(--dim)}
+.stat .v{font-size:18px;font-weight:600;margin-top:2px;word-break:break-all}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button{font:inherit;cursor:pointer;border-radius:9px;border:1px solid var(--line);background:#1d2831;color:var(--txt);padding:9px 14px}
+button:active{transform:scale(.98)}
+button.pri{background:var(--acc);color:#07160d;border-color:var(--acc);font-weight:600}
+button.warn{background:#3a2a12;color:var(--warn);border-color:#5b431c}
+button.bad{background:#3a1b1a;color:#ffb4b0;border-color:#6d2b28}
+button.sm{padding:5px 10px;font-size:13px;border-radius:7px}
+button:disabled{opacity:.45;cursor:not-allowed}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{color:var(--dim);font-weight:500;font-size:12px}
+td.n{text-align:right;white-space:nowrap}
+input,select,textarea{width:100%;background:#0d1418;border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:9px 10px;font:inherit}
+textarea{min-height:120px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
+label{display:block;font-size:13px;color:var(--dim);margin:10px 0 4px}
+.f2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+pre{background:#0a1014;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px;line-height:1.5;max-height:420px;overflow:auto;white-space:pre-wrap;word-break:break-all;margin:0}
+.mono{font-family:ui-monospace,Menlo,monospace}
+.dim{color:var(--dim);font-size:13px}
+.bar{height:8px;background:#0a1014;border-radius:99px;overflow:hidden;border:1px solid var(--line)}
+.bar>i{display:block;height:100%;background:var(--acc);width:0;transition:width .4s}
+#login{max-width:360px;margin:12vh auto;padding:0 20px}
+#login h1{font-size:20px;text-align:center;margin-bottom:6px}
+#login p{text-align:center;color:var(--dim);font-size:13px;margin:0 0 18px}
+.hide{display:none!important}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#20303a;border:1px solid var(--line);color:var(--txt);padding:10px 16px;border-radius:10px;font-size:14px;z-index:99;max-width:90vw}
+.toast.err{border-color:#6d2b28;color:#ffb4b0}
+</style>
+</head>
+<body>
+
+<div id="login" class="hide">
+  <h1>基岩服管理面板</h1>
+  <p>38.76.202.17</p>
+  <div class="card">
+    <label>密码</label>
+    <input id="pwd" type="password" placeholder="请输入密码" autocomplete="current-password">
+    <div class="row" style="margin-top:12px">
+      <button class="pri" style="flex:1" onclick="login()">登录</button>
+    </div>
+    <p class="dim" style="margin:12px 0 0">初始密码在服务器 /opt/mcpanel/初始密码.txt</p>
+  </div>
+</div>
+
+<div id="app" class="hide">
+<header>
+  <div class="hd">
+    <span class="logo">基岩服</span>
+    <span id="pill" class="pill">…</span>
+    <span class="sp"></span>
+    <button class="sm" onclick="chpwd()">改密码</button>
+    <button class="sm" onclick="logout()">退出</button>
+  </div>
+  <div class="tabs" id="tabs">
+    <button class="on" onclick="tab('home',this)">概览</button>
+    <button onclick="tab('world',this)">世界</button>
+    <button onclick="tab('players',this)">玩家</button>
+    <button onclick="tab('config',this)">配置</button>
+    <button onclick="tab('rules',this)">规则</button>
+    <button onclick="tab('version',this)">版本</button>
+    <button onclick="tab('console',this)">控制台</button>
+  </div>
+</header>
+
+<div class="wrap">
+
+<!-- 概览 -->
+<section id="t-home">
+  <div class="card">
+    <div class="grid" id="stats"></div>
+  </div>
+  <div class="card">
+    <h3>服务控制</h3>
+    <div class="row">
+      <button class="pri" onclick="power('start')">启动</button>
+      <button class="warn" onclick="power('restart')">重启</button>
+      <button class="bad" onclick="power('stop')">停止</button>
+      <span class="dim" id="powermsg"></span>
+    </div>
+  </div>
+  <div class="card">
+    <h3>在线玩家</h3>
+    <div id="players" class="dim">—</div>
+  </div>
+  <div class="card">
+    <h3>最近日志 <button class="sm" style="float:right" onclick="loadLogs()">刷新</button></h3>
+    <pre id="logbox">加载中…</pre>
+  </div>
+</section>
+
+<!-- 世界 -->
+<section id="t-world" class="hide">
+  <div class="card">
+    <h3>世界列表</h3>
+    <div id="worlds" class="dim">加载中…</div>
+  </div>
+  <div class="card">
+    <h3>备份</h3>
+    <div id="backups" class="dim">加载中…</div>
+  </div>
+  <div class="card">
+    <h3>上传恢复世界</h3>
+    <label>存档目录名（解压后放到 worlds/ 下的名字）</label>
+    <input id="upname" placeholder="例如 BedrockWorld-copy">
+    <label>选择存档（.mcworld / .zip / .tar.gz，里面要有 level.dat 和 db 目录）</label>
+    <input id="upfile" type="file" accept=".zip,.mcworld,.tar,.gz,.tgz">
+    <div class="row" style="margin-top:10px">
+      <button class="pri" onclick="uploadWorld()">上传</button>
+      <span class="dim" id="upmsg"></span>
+    </div>
+    <div class="bar" style="margin-top:10px"><i id="upbar"></i></div>
+  </div>
+</section>
+
+<!-- 玩家 -->
+<section id="t-players" class="hide">
+  <div class="card">
+    <h3>权限说明</h3>
+    <div id="pnotice" class="dim">加载中…</div>
+  </div>
+  <div class="card">
+    <h3>玩家列表 <button class="sm" style="float:right" onclick="loadPlayers()">刷新</button></h3>
+    <div id="playerlist" class="dim">加载中…</div>
+    <p class="dim">权限分三档：<b>管理员</b> 可用所有指令；<b>玩家</b> 正常游玩；<b>访客</b> 只能看，不能破坏方块。<br>玩家<b>在线</b>时改权限立即生效；<b>不在线</b>时面板会自动重启服务器（约 15 秒）来生效，因为服务端只在启动时读权限文件。</p>
+  </div>
+</section>
+
+<!-- 配置 -->
+<section id="t-config" class="hide">
+  <div class="card">
+    <h3>常用配置</h3>
+    <div class="f2">
+      <div><label>服务器名称</label><input id="c_server-name"></div>
+      <div><label>最大玩家数</label><input id="c_max-players"></div>
+      <div><label>端口</label><input id="c_server-port"></div>
+      <div><label>视距</label><input id="c_view-distance"></div>
+      <div><label>白名单</label>
+        <select id="c_allow-list"><option value="false">关闭</option><option value="true">开启</option></select>
+      </div>
+      <div><label>在线验证</label>
+        <select id="c_online-mode"><option value="false">关闭（离线模式）</option><option value="true">开启（需微软认证）</option></select>
+      </div>
+      <div><label>默认玩家权限</label>
+        <select id="c_default-player-permission-level"><option>member</option><option>operator</option><option>visitor</option></select>
+      </div>
+      <div><label>强制游戏模式</label>
+        <select id="c_force-gamemode"><option value="false">关闭</option><option value="true">开启</option></select>
+      </div>
+      <div><label>挂机超时踢出（分钟）</label><input id="c_player-idle-timeout"></div>
+      <div><label>强制资源包</label>
+        <select id="c_texturepack-required"><option value="false">关闭</option><option value="true">开启</option></select>
+      </div>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button class="pri" onclick="saveConfig(true)">保存并重启</button>
+      <button onclick="saveConfig(false)">仅保存</button>
+      <span class="dim" id="cfgmsg"></span>
+    </div>
+    <p class="dim">改名、改端口、改模式都需要重启才生效。世界名（level-name）没有放在这里，换世界请改原始配置。</p>
+  </div>
+  <div class="card">
+    <h3>原始 server.properties <button class="sm" style="float:right" onclick="loadConfig()">重新读取</button></h3>
+    <pre id="rawprops" class="mono">加载中…</pre>
+  </div>
+</section>
+
+<!-- 规则 -->
+<section id="t-rules" class="hide">
+  <div class="card">
+    <h3>世界规则 <button class="sm" style="float:right" onclick="loadRules()">重新读取</button></h3>
+    <div id="rulelist" class="dim">加载中…</div>
+    <div class="row" style="margin-top:14px">
+      <button class="pri" onclick="saveRules()">保存规则</button>
+      <span class="dim" id="rulemsg"></span>
+    </div>
+    <p class="dim">这些规则存在<b>世界</b>里，跟着世界走：切换世界后会变回那个世界的设置。</p>
+  </div>
+  <div class="card">
+    <h3>游戏设置（改完需重启）</h3>
+    <div class="f2">
+      <div><label>游戏模式</label>
+        <select id="c2_gamemode"><option value="survival">生存</option><option value="creative">创造</option><option value="adventure">冒险</option></select>
+      </div>
+      <div><label>难度</label>
+        <select id="c2_difficulty"><option value="peaceful">和平</option><option value="easy">简单</option><option value="normal">普通</option><option value="hard">困难</option></select>
+      </div>
+      <div><label>激活作弊</label>
+        <select id="c2_allow-cheats"><option value="false">关闭</option><option value="true">开启</option></select>
+      </div>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button class="pri" onclick="saveGameSettings(true)">保存并重启</button>
+      <button onclick="saveGameSettings(false)">仅保存</button>
+      <span class="dim" id="gmsg"></span>
+    </div>
+    <p class="dim">这三项是服务端启动时读取的，改完必须重启才生效（重启约 10 秒）。</p>
+  </div>
+</section>
+
+<!-- 版本 -->
+<section id="t-version" class="hide">
+  <div class="card">
+    <div class="grid" id="verstats"></div>
+  </div>
+  <div class="card" id="jobcard" style="display:none">
+    <h3>安装进度</h3>
+    <div class="dim" id="jobmsg">…</div>
+    <div class="bar" style="margin-top:8px"><i id="jobbar"></i></div>
+  </div>
+  <div class="card">
+    <h3>可用版本 <button class="sm" style="float:right" onclick="loadVersions(true)">刷新</button></h3>
+    <div id="versions" class="dim">加载中…</div>
+    <p class="dim">升级会自动停服 → 备份世界与配置 → 替换服务端 → 启动。世界、server.properties、白名单都会保留。</p>
+  </div>
+</section>
+
+<!-- 控制台 -->
+<section id="t-console" class="hide">
+  <div class="card">
+    <h3>发送指令</h3>
+    <div class="row">
+      <input id="cmd" placeholder="例如 list / say 你好 / save hold" style="flex:1;min-width:180px">
+      <button class="pri" onclick="sendCmd()">执行</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="sm" onclick="quick('list')">list</button>
+      <button class="sm" onclick="quick('save hold')">save hold</button>
+      <button class="sm" onclick="quick('save resume')">save resume</button>
+      <button class="sm" onclick="quick('say 服务器公告')">say</button>
+    </div>
+  </div>
+  <div class="card">
+    <h3>输出</h3>
+    <pre id="cmdout" class="mono">—</pre>
+  </div>
+</section>
+
+</div>
+</div>
+
+<script>
+let TOKEN = localStorage.getItem('mctoken') || '';
+// 支持 #t=<token> 免密打开（hash 不会发送到服务器）
+if(location.hash.startsWith('#t=')){TOKEN=location.hash.slice(3);localStorage.setItem('mctoken',TOKEN);history.replaceState(null,'',location.pathname)}
+let timer = null, verTimer = null;
+
+function $(id){return document.getElementById(id)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function toast(msg, err){
+  const d=document.createElement('div'); d.className='toast'+(err?' err':''); d.textContent=msg;
+  document.body.appendChild(d); setTimeout(()=>d.remove(),2600);
+}
+async function api(path, opt={}){
+  opt.headers = Object.assign({'X-Token':TOKEN}, opt.headers||{});
+  if(opt.body && typeof opt.body!=='string'){opt.headers['Content-Type']='application/json';opt.body=JSON.stringify(opt.body)}
+  const r = await fetch(path, opt);
+  if(r.status===401){ showLogin(); throw new Error('未登录'); }
+  const t = await r.text();
+  let j; try{ j=JSON.parse(t) }catch(e){ j={error:t.slice(0,200)} }
+  if(!r.ok) throw new Error(j.error||('HTTP '+r.status));
+  return j;
+}
+
+function showLogin(){$('app').classList.add('hide');$('login').classList.remove('hide');if(timer)clearInterval(timer)}
+function showApp(){$('login').classList.add('hide');$('app').classList.remove('hide');tab('home',document.querySelector('#tabs button'));if(timer)clearInterval(timer);timer=setInterval(()=>{if(!document.hidden&&!$('t-home').classList.contains('hide'))refreshStatus()},5000)}
+
+async function login(){
+  const pwd=$('pwd').value;
+  if(!pwd) return;
+  try{
+    const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:pwd})});
+    const j=await r.json();
+    if(!r.ok){toast(j.error||'登录失败',true);return}
+    TOKEN=j.token; localStorage.setItem('mctoken',TOKEN); $('pwd').value='';
+    showApp();
+  }catch(e){toast('网络错误',true)}
+}
+async function chpwd(){
+  const o=prompt('原密码'); if(o===null)return;
+  const n=prompt('新密码（至少 6 位）'); if(!n)return;
+  try{ await api('/api/password',{method:'POST',body:{old:o,new:n}});
+    toast('密码已修改，请重新登录');
+    setTimeout(()=>{TOKEN='';localStorage.removeItem('mctoken');showLogin()},1200);
+  }catch(e){toast(e.message,true)}
+}
+function logout(){TOKEN='';localStorage.removeItem('mctoken');showLogin()}
+
+function tab(name,btn){
+  ['home','world','players','config','rules','version','console'].forEach(n=>$('t-'+n).classList.add('hide'));
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.remove('on'));
+  $('t-'+name).classList.remove('hide');
+  if(btn)btn.classList.add('on');
+  if(name==='home')refreshStatus();
+  if(name==='world'){loadWorlds();loadBackups()}
+  if(name==='players')loadPlayers();
+  if(name==='config')loadConfig();
+  if(name==='rules')loadRules();
+  if(name==='version')loadVersions();
+}
+
+async function refreshStatus(){
+  try{
+    const s=await api('/api/status');
+    const p=$('pill'); p.textContent=s.active?'运行中':'已停止'; p.className='pill '+(s.active?'on':'off');
+    $('stats').innerHTML=[
+      ['状态', s.active?'运行中':'已停止'],
+      ['版本', s.version],
+      ['在线', (s.players?s.players.length:0)+' / '+s.max_players],
+      ['内存', (s.mem_mb||0)+' MB'],
+      ['CPU', (s.cpu||0)+' %'],
+      ['磁盘', s.disk||'—'],
+    ].map(([k,v])=>`<div class="stat"><div class="k">${k}</div><div class="v">${esc(v)}</div></div>`).join('');
+    $('players').innerHTML = (s.players&&s.players.length)? s.players.map(n=>'<span class="pill on" style="margin:2px 6px 2px 0;display:inline-block">'+esc(n)+'</span>').join('') : '当前没有玩家在线';
+  }catch(e){}
+}
+
+async function loadPlayers(){
+  try{
+    const r=await api('/api/players');
+    const om = r.online_mode==='true';
+    $('pnotice').innerHTML = om
+      ? '<span class="pill on">在线验证已开启</span> 每个玩家都有真实 XUID，权限会永久保存。'
+      : '<span class="pill off">离线模式</span> 服务器不校验 Xbox 身份：XUID 由客户端提供，可能被冒充，权限仍会保存但安全性弱。<br>'+
+        '<button class="sm pri" style="margin-top:8px" onclick="enableOnline()">开启在线验证（需重启）</button>';
+    if(!r.players.length){
+      $('playerlist').textContent='还没有玩家进过服。玩家第一次进服后会自动出现在这里（含最后在线时间和累计时长）。';
+      return;
+    }
+    $('playerlist').innerHTML='<table><tr><th>玩家</th><th>权限</th><th></th></tr>'+
+      r.players.map(p=>`<tr>
+        <td>${esc(p.name)}
+          <div class="dim" style="font-size:12px">${p.online?'<span class="pill on">在线</span>':'最后在线 '+esc(p.last_text)} · 累计 ${esc(p.play_text)}</div>
+          <div class="dim mono" style="font-size:11px">xuid ${esc(p.xuid)}${p.allowlisted?' · 白名单':''}</div></td>
+        <td><select onchange="setPerm('${esc(p.name)}','${esc(p.xuid)}',this.value)">${
+          ['member','operator','visitor'].map(v=>`<option value="${v}"${p.permission===v?' selected':''}>${{member:'玩家',operator:'管理员',visitor:'访客'}[v]}</option>`).join('')
+        }</select></td>
+        <td class="n">${p.online?`<button class="sm warn" onclick="kick('${esc(p.name)}')">踢出</button>`:''}
+        <button class="sm" onclick="toggleAllow('${esc(p.name)}','${esc(p.xuid)}',${p.allowlisted?'false':'true'})">${p.allowlisted?'移出白名单':'加入白名单'}</button></td>
+      </tr>`).join('')+'</table>';
+  }catch(e){$('playerlist').textContent=e.message}
+}
+
+async function setPerm(name,xuid,perm){
+  try{ const r=await api('/api/players/permission',{method:'POST',body:{name,xuid,permission:perm}});
+    toast(r.note||'已修改'); loadPlayers();
+  }catch(e){toast(e.message,true)}
+}
+async function kick(name){
+  if(!confirm('把 '+name+' 踢出服务器？'))return;
+  try{ await api('/api/players/kick',{method:'POST',body:{name}}); toast('已踢出'); setTimeout(loadPlayers,1200); }
+  catch(e){toast(e.message,true)}
+}
+async function toggleAllow(name,xuid,add){
+  try{ await api('/api/players/allowlist',{method:'POST',body:{name,xuid,add}}); toast(add?'已加入白名单':'已移出白名单'); loadPlayers(); }
+  catch(e){toast(e.message,true)}
+}
+async function enableOnline(){
+  if(!confirm('开启在线验证会让服务器重启，之后只有登录 Xbox 账号的玩家才能进服。继续？'))return;
+  try{ await api('/api/config',{method:'POST',body:{props:{'online-mode':'true'},restart:true}}); toast('已开启并重启'); loadPlayers(); }
+  catch(e){toast(e.message,true)}
+}
+
+async function loadLogs(){
+  try{
+    const r=await api('/api/logs?lines=40');
+    $('logbox').textContent=(r.lines||[]).slice(-40).join('\n')||'（暂无日志）';
+    $('logbox').scrollTop=$('logbox').scrollHeight;
+  }catch(e){}
+}
+
+async function power(a){
+  const names={start:'启动',stop:'停止',restart:'重启'};
+  $('powermsg').textContent=names[a]+'中…';
+  try{ await api('/api/power',{method:'POST',body:{action:a}}); $('powermsg').textContent='';
+    setTimeout(()=>{refreshStatus();loadLogs()},1500);
+  }catch(e){$('powermsg').textContent='';toast(e.message,true)}
+}
+
+async function loadWorlds(){
+  try{
+    const r=await api('/api/worlds');
+    if(!r.worlds.length){$('worlds').textContent='还没有世界';return}
+    $('worlds').innerHTML='<table><tr><th>世界</th><th>大小</th><th>修改时间</th><th></th></tr>'+
+      r.worlds.map(w=>`<tr><td>${esc(w.display)}<div class="dim mono">${esc(w.name)}${w.active?' · 使用中':''}</div></td>
+        <td class="n">${esc(w.size)}</td><td class="dim">${esc(w.mtime)}</td>
+        <td class="n">${w.active?'':`<button class="sm pri" onclick="activateWorld('${esc(w.name)}')">切换</button>`}
+        <button class="sm" onclick="backupWorld('${esc(w.name)}')">备份</button>
+        ${w.active?'':`<button class="sm bad" onclick="delWorld('${esc(w.name)}')">删除</button>`}</td></tr>`).join('')+'</table>';
+  }catch(e){$('worlds').textContent=e.message}
+}
+
+async function activateWorld(name){
+  if(!confirm('切换到世界 '+name+' ？服务器会重启（约 15 秒），在线玩家会掉线，原世界不会被删除。'))return;
+  toast('切换中，服务器重启…');
+  try{
+    const r=await api('/api/world/activate',{method:'POST',body:{name}});
+    toast('已切换到 '+r.level_name); loadWorlds(); refreshStatus();
+  }catch(e){toast(e.message,true); loadWorlds()}
+}
+async function backupWorld(name){
+  try{ const r=await api('/api/world/backup',{method:'POST',body:{name}}); toast('已备份 '+r.size); loadBackups(); }
+  catch(e){toast(e.message,true)}
+}
+async function delWorld(name){
+  if(!confirm('删除世界 '+name+' ？此操作不可恢复，建议先备份。'))return;
+  try{ await api('/api/world/delete',{method:'POST',body:{name}}); toast('已删除'); loadWorlds(); }
+  catch(e){toast(e.message,true)}
+}
+
+async function loadBackups(){
+  try{
+    const r=await api('/api/backups');
+    if(!r.backups.length){$('backups').textContent='还没有备份';return}
+    $('backups').innerHTML='<table><tr><th>文件</th><th>大小</th><th></th></tr>'+
+      r.backups.map(b=>`<tr><td class="mono" style="font-size:12px">${esc(b.name)}<div class="dim">${esc(b.mtime)}</div></td>
+      <td class="n">${esc(b.size)}</td>
+      <td class="n"><button class="sm" onclick="dlBackup('${esc(b.name)}')">下载</button>
+      <button class="sm bad" onclick="delBackup('${esc(b.name)}')">删</button></td></tr>`).join('')+'</table>';
+  }catch(e){$('backups').textContent=e.message}
+}
+function dlBackup(name){
+  fetch('/api/backup/download?name='+encodeURIComponent(name),{headers:{'X-Token':TOKEN}})
+   .then(r=>{if(!r.ok)throw new Error('下载失败');return r.blob()})
+   .then(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)})
+   .catch(e=>toast(e.message,true));
+}
+async function delBackup(name){
+  if(!confirm('删除备份 '+name+' ？'))return;
+  try{ await api('/api/backup/delete',{method:'POST',body:{name}}); toast('已删除'); loadBackups(); }
+  catch(e){toast(e.message,true)}
+}
+
+function uploadWorld(){
+  const name=$('upname').value.trim(), f=$('upfile').files[0];
+  if(!name){toast('先填世界目录名',true);return}
+  if(!f){toast('先选文件',true);return}
+  const xhr=new XMLHttpRequest();
+  xhr.open('POST','/api/world/upload?name='+encodeURIComponent(name));
+  xhr.setRequestHeader('X-Token',TOKEN);
+  xhr.upload.onprogress=e=>{if(e.lengthComputable)$('upbar').style.width=(e.loaded/e.total*100)+'%'};
+  xhr.onload=()=>{
+    $('upmsg').textContent='';
+    let j={}; try{j=JSON.parse(xhr.responseText)}catch(e){}
+    if(xhr.status===200){$('upbar').style.width='100%';toast('上传完成');loadWorlds()}
+    else{toast(j.error||'上传失败',true)}
+  };
+  xhr.onerror=()=>{toast('上传出错',true);$('upmsg').textContent=''};
+  $('upmsg').textContent='上传中…';
+  xhr.send(f);
+}
+
+async function loadConfig(){
+  try{
+    const r=await api('/api/config'), p=r.props;
+    ['server-name','max-players','server-port','view-distance','allow-list','online-mode','default-player-permission-level','force-gamemode','player-idle-timeout','texturepack-required']
+      .forEach(k=>{const el=$('c_'+k); if(el&&p[k]!==undefined)el.value=p[k]});
+    $('rawprops').textContent=Object.entries(p).map(([k,v])=>k+'='+v).join('\n');
+  }catch(e){$('rawprops').textContent=e.message}
+}
+async function saveConfig(restart){
+  const props={};
+  ['server-name','max-players','server-port','view-distance','allow-list','online-mode','default-player-permission-level','force-gamemode','player-idle-timeout','texturepack-required']
+    .forEach(k=>{const el=$('c_'+k); if(el)props[k]=el.value});
+  $('cfgmsg').textContent='保存中…';
+  try{
+    const r=await api('/api/config',{method:'POST',body:{props,restart:!!restart}});
+    $('cfgmsg').textContent=restart?'已保存并重启':'已保存（重启后生效）';
+    loadConfig();
+  }catch(e){$('cfgmsg').textContent='';toast(e.message,true)}
+}
+
+let RULES = [];
+async function loadRules(){
+  try{
+    const r=await api('/api/gamerules');
+    try{
+      const c=await api('/api/config'), p=c.props;
+      ['gamemode','difficulty','allow-cheats'].forEach(k=>{const el=$('c2_'+k); if(el&&p[k]!==undefined)el.value=p[k]});
+    }catch(e){}
+    RULES=r.rules||[];
+    if(!RULES.length){$('rulelist').textContent='读取不到规则（服务器可能没在运行）';return}
+    $('rulelist').innerHTML='<table>'+RULES.map(x=>{
+      const id='r_'+x.key;
+      const ctrl = x.type==='int'
+        ? `<input id="${id}" data-key="${x.key}" type="number" value="${esc(x.value)}" style="max-width:110px">`
+        : `<select id="${id}" data-key="${x.key}"><option value="true"${x.value==='true'?' selected':''}>开启</option><option value="false"${x.value==='false'?' selected':''}>关闭</option></select>`;
+      return `<tr><td>${esc(x.label)}<div class="dim mono" style="font-size:11px">${x.key}</div></td><td class="n">${ctrl}</td></tr>`;
+    }).join('')+'</table>';
+  }catch(e){$('rulelist').textContent=e.message}
+}
+async function saveGameSettings(restart){
+  const props={
+    'gamemode':$('c2_gamemode').value,
+    'difficulty':$('c2_difficulty').value,
+    'allow-cheats':$('c2_allow-cheats').value
+  };
+  $('gmsg').textContent='保存中…';
+  try{
+    await api('/api/config',{method:'POST',body:{props,restart:!!restart}});
+    $('gmsg').textContent=restart?'已保存并重启':'已保存（重启后生效）';
+    setTimeout(()=>{$('gmsg').textContent=''},2500);
+  }catch(e){$('gmsg').textContent='';toast(e.message,true)}
+}
+async function saveRules(){
+  const values={};
+  document.querySelectorAll('#rulelist [data-key]').forEach(el=>{values[el.dataset.key]=el.value});
+  $('rulemsg').textContent='保存中…';
+  try{
+    const r=await api('/api/gamerules',{method:'POST',body:{values}});
+    $('rulemsg').textContent='已应用 '+r.applied+' 项';
+    setTimeout(()=>{$('rulemsg').textContent=''; loadRules()},1200);
+  }catch(e){$('rulemsg').textContent='';toast(e.message,true)}
+}
+
+async function loadVersions(force){
+  try{
+    const r=await api('/api/versions');
+    $('verstats').innerHTML=[
+      ['当前版本',r.current],['最新稳定',r.stable||'—'],['预览版',r.preview||'—']
+    ].map(([k,v])=>`<div class="stat"><div class="k">${k}</div><div class="v">${esc(v)}</div></div>`).join('');
+    $('versions').innerHTML='<table><tr><th>版本</th><th></th></tr>'+
+      r.versions.map(v=>{
+        const cur=v===r.current, st=v===r.stable;
+        return `<tr><td class="mono">${esc(v)}${st?' <span class="pill">稳定</span>':''}${cur?' <span class="pill on">当前</span>':''}</td>
+        <td class="n">${cur?'':`<button class="sm pri" onclick="installVer('${esc(v)}')">安装</button>`}</td></tr>`}).join('')+'</table>';
+  }catch(e){$('versions').textContent=e.message}
+}
+
+async function installVer(v){
+  if(!confirm('安装/切换到 '+v+' ？服务器会短暂停止，世界与配置会保留并自动备份。'))return;
+  try{
+    const r=await api('/api/version/install',{method:'POST',body:{version:v}});
+    $('jobcard').style.display='block'; $('jobbar').style.width='0%'; $('jobmsg').textContent='开始…';
+    pollJob(r.job);
+  }catch(e){toast(e.message,true)}
+}
+async function pollJob(id){
+  try{
+    const j=await api('/api/jobs?id='+id);
+    $('jobbar').style.width=(j.progress||0)+'%';
+    $('jobmsg').textContent=j.message||'';
+    if(j.state==='running'){ setTimeout(()=>pollJob(id),1200); }
+    else{ toast(j.state==='done'?'安装完成':'安装失败',j.state!=='done'); setTimeout(()=>{loadVersions();refreshStatus()},1500); }
+  }catch(e){toast(e.message,true)}
+}
+
+function quick(c){$('cmd').value=c;$('cmd').focus()}
+async function sendCmd(){
+  const cmd=$('cmd').value.trim(); if(!cmd)return;
+  $('cmdout').textContent='执行中…';
+  try{
+    const r=await api('/api/console',{method:'POST',body:{cmd}});
+    $('cmdout').textContent=(r.lines||[]).join('\n')||'（无输出）';
+    $('cmdout').scrollIntoView({block:'center'});
+    toast('已执行：'+cmd);
+  }catch(e){$('cmdout').textContent=e.message; toast(e.message,true)}
+}
+
+// 启动
+(async function(){
+  if(TOKEN){
+    try{ await api('/api/status'); showApp(); loadLogs(); return; }catch(e){}
+  }
+  showLogin();
+})();
+$('pwd').addEventListener('keydown',e=>{if(e.key==='Enter')login()});
+$('cmd').addEventListener('keydown',e=>{if(e.key==='Enter')sendCmd()});
+</script>
+</body>
+</html>
