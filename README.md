@@ -59,6 +59,7 @@ PANEL_PORT=9000 MC_PORT=19200 SERVER_NAME="我的朋友服" bash install.sh
 | `SERVER_DIR` | `/opt/bedrock` | 服务端目录 |
 | `PANEL_DIR` | `/opt/mcpanel` | 面板目录 |
 | `MC_SERVICE` | `bedrock` | systemd 服务名 |
+| `BDS_MIRROR` | `https://mirrors.coreyun.net` | 服务端下载镜像（官方源在国内很多机房连不上） |
 
 安装过程是**中文向导**，每一步都会询问你（直接回车＝默认是）：
 
@@ -86,16 +87,29 @@ bash install.sh --dry-run
 bash install.sh --game-port 19200 --panel-port 9000 --name "朋友服" --version 1.21.100.6 -y
 ```
 
+下载源也可以指定：
+
+```bash
+bash install.sh --mirror https://mirrors.coreyun.net   # 只用镜像（国内推荐）
+bash install.sh --official                             # 只用官方 minecraft.net
+```
+
 ## 🖥 系统要求
 
-- Linux + systemd，`x86_64` 或 `aarch64`
+- Linux + systemd，`x86_64`（`aarch64` 无官方服务端）
 - Ubuntu 20.04+ / Debian 11+ / CentOS 7+ / Rocky / AlmaLinux
 - 1 核 1G 起步，2 核 2G 更稳
-- Python 3.8+（脚本会自动装）
+- Python 3.6+（脚本会自动装；CentOS 7 自带的 3.6.8 就够用）
 - 已放行端口：`MC_PORT/udp`、`MC_PORT/tcp`（新版 nethernet 用 TCP 信令）、`PANEL_PORT/tcp`
 
-> **CentOS 7 这类老系统**：官方服务端要求 glibc ≥ 2.26，脚本会自动装一份独立的 glibc 兼容层（不动系统库）。
-> CentOS 7 已 EOL、官方镜像源失效，脚本会自动把 yum 源切到 `vault.centos.org` 再装依赖；如果仍然失败，建议直接换 Ubuntu 22.04 / Debian 12。
+> **CentOS 7 这类老系统**：新版官方服务端要求 glibc ≥ 2.26，而 CentOS 7 只有 2.17。
+> 脚本会自动下载 Debian 12 的 glibc 装到 `/opt/glibc-compat`，用独立的加载器启动服务端，
+> **不会改动系统库**（实测 CentOS 7.10 + glibc 2.17 + 内核 3.10 可正常开服）。
+> CentOS 7 已 EOL、官方镜像源失效，脚本会先把 yum 源切到 `vault.centos.org` 再装依赖。
+
+> **下载源**：官方 `minecraft.net` 在部分国内机房会直接卡住不动，脚本默认先试国内镜像
+> `mirrors.coreyun.net`，下完用官方 SHA1 校验，镜像没有的版本自动回退官方源。
+> 镜像同步会慢一两天，所以最新版可能不在镜像上——这时脚本会自动选镜像上最新的版本，并提示你。
 
 > **云服务器**：还要去控制台「安全组」放行同样端口，否则外网连不上。
 
@@ -148,6 +162,26 @@ cat /opt/mcpanel/初始密码.txt    # 忘了面板密码
 
 **换机器怎么迁移？**
 备份 `/opt/bedrock/worlds/` 和 `/opt/mcpanel/`，新机器装好后覆盖回去。
+
+**下载卡住不动 / 下载失败？**
+官方 `minecraft.net` 在国内部分机房会连不上（能打开首页、但下载 0 字节不动）。脚本默认先走国内镜像，
+如果镜像也慢，可以换一个：`bash install.sh --mirror https://mirrors.coreyun.net`，或者
+自己把 zip 下好放到 `/tmp/bedrock-server-<版本>.zip` 再跑一遍（会校验 SHA1 后直接用）。
+
+**面板「版本」页里没有最新版？**
+镜像同步比官方慢一两天。要么等镜像更新，要么用 `--official` 直接从官方源装最新的。
+
+**重复安装会不会清掉我的世界和设置？**
+不会。`worlds/` 不在安装包里，会原样保留；`server.properties` 会先备份成 `.bak`，装完再恢复，
+面板里改过的玩法/安全设置不会被重置（端口和服务器名仍按本次参数更新）。
+
+**CentOS 7 上服务端起不来？**
+先看 `journalctl -u bedrock -n 50`。如果是 `GLIBC_2.xx not found`，说明兼容层没装好，
+删掉 `/opt/glibc-compat` 重跑安装脚本即可。开了 SELinux 的机器如果报权限错误，可以临时
+`setenforce 0` 排查（不建议长期关闭）。
+
+**面板打不开？**
+`systemctl status mcpanel` 看状态，`journalctl -u mcpanel -n 50` 看报错；再确认云控制台安全组放行了 `PANEL_PORT`。
 
 ## 📜 许可
 

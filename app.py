@@ -12,12 +12,21 @@ import re
 import secrets
 import shutil
 import subprocess
+import sys
 import tarfile
 import threading
 import time
 import zipfile
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from socketserver import ThreadingMixIn
 from urllib.parse import urlparse, parse_qs
+
+try:                                   # Python 3.7+
+    from http.server import ThreadingHTTPServer
+except ImportError:                    # Python 3.6（CentOS 7 自带）
+    class ThreadingHTTPServer(ThreadingMixIn, HTTPServer):
+        daemon_threads = True
+        allow_reuse_address = True
 
 BASE = os.environ.get("PANEL_DIR", "/opt/mcpanel")
 MC = os.environ.get("MC_DIR", "/opt/bedrock")
@@ -31,11 +40,19 @@ CONFIG = os.path.join(BASE, "config.json")
 PLAYSTATS = os.path.join(BASE, "players.json")
 RUNTIME = os.path.join(BASE, "runtime.json")
 SERVICE = os.environ.get("MC_SERVICE", "bedrock")
+MC_USER = os.environ.get("MC_USER", "bedrock")
+PYTHON = sys.executable or "python3"
 KEEP_ON_UPGRADE = {"worlds", "server.properties", "allowlist.json", "permissions.json", "logs"}
 PERMS = os.path.join(MC, "permissions.json")
 ALLOW = os.path.join(MC, "allowlist.json")
 VERSIONS_JSON = "https://raw.githubusercontent.com/Bedrock-OSS/BDS-Versions/main/versions.json"
 VERSION_META = "https://raw.githubusercontent.com/Bedrock-OSS/BDS-Versions/main/linux/%s.json"
+VERSIONS_SOURCES = [
+    VERSIONS_JSON,
+    "https://cdn.jsdelivr.net/gh/Bedrock-OSS/BDS-Versions@main/versions.json",
+    "https://ghfast.top/https://raw.githubusercontent.com/Bedrock-OSS/BDS-Versions/main/versions.json",
+]
+BDS_MIRROR = os.environ.get("BDS_MIRROR", "https://mirrors.coreyun.net").rstrip("/")
 
 TOKENS = {}
 FAILS = {}
@@ -46,8 +63,9 @@ LOCK = threading.Lock()
 # ---------------------------------------------------------------- 基础工具
 def run(cmd, timeout=60, input_text=None):
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, input=input_text)
-        return p.returncode, (p.stdout or "") + (p.stderr or "")
+        p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           universal_newlines=True, timeout=timeout, input=input_text)
+        return p.returncode, p.stdout or ""
     except subprocess.TimeoutExpired:
         return 124, "timeout"
     except Exception as e:  # noqa
@@ -131,20 +149,33 @@ def write_props(new_vals):
             out.append("%s=%s" % (k, str(v)))
     with open(PROPS, "w", encoding="utf-8") as f:
         f.write("\n".join(out) + "\n")
-    # 服务端以 bedrock 用户运行
-    run(["chown", "bedrock:bedrock", PROPS], 10)
+    # 服务端以专用用户运行
+    run(["chown", "%s:%s" % (MC_USER, MC_USER), PROPS], 10)
+
+
+def _fifo_send(payload):
+    """非阻塞写控制台管道：服务端没在跑时立即失败，而不是把线程卡死。"""
+    if not os.path.exists(FIFO):
+        return "控制台管道不存在（服务未启动过？）"
+    try:
+        fd = os.open(FIFO, os.O_WRONLY | os.O_NONBLOCK)
+    except OSError as e:
+        return "写入控制台失败: %s（服务端可能没在运行）" % e
+    try:
+        os.write(fd, payload.encode())
+    except OSError as e:
+        return "写入控制台失败: %s" % e
+    finally:
+        os.close(fd)
+    return None
 
 
 def console(cmd, wait=1.2):
     """向服务器控制台发送命令，返回这段时间新增的日志。"""
-    if not os.path.exists(FIFO):
-        return ["控制台管道不存在（服务未启动过？）"]
+    err = _fifo_send(cmd + "\n")
+    if err:
+        return [err]
     ts = int(time.time())
-    try:
-        with open(FIFO, "w") as f:
-            f.write(cmd + "\n")
-    except Exception as e:
-        return ["写入控制台失败: %s" % e]
     time.sleep(wait)
     return journal(since_ts=ts)
 
@@ -185,7 +216,7 @@ def read_list(path):
 
 def write_list(path, data):
     write_json(path, data)
-    run(["chown", "bedrock:bedrock", path], 10)
+    run(["chown", "%s:%s" % (MC_USER, MC_USER), path], 10)
 
 
 def _line_ts(line):
@@ -368,14 +399,10 @@ GAMERULES = [
 
 def console_batch(lines, wait=2.5):
     """一次把多条指令塞进控制台，再统一取回输出。"""
-    if not os.path.exists(FIFO):
+    err = _fifo_send("\n".join(lines) + "\n")
+    if err:
         return []
     ts = int(time.time())
-    try:
-        with open(FIFO, "w") as f:
-            f.write("\n".join(lines) + "\n")
-    except Exception:
-        return []
     time.sleep(wait)
     return journal(since_ts=ts)
 
@@ -492,18 +519,49 @@ def job_set(jid, **kw):
         JOBS[jid].update(kw)
 
 
+def http_text(url, timeout=30):
+    """抓文本：有 curl 用 curl，其次 wget，最后 python（老机器常常没 wget）。"""
+    if shutil.which("curl"):
+        rc, out = run(["curl", "-fsSL", "--connect-timeout", "15",
+                       "--max-time", str(timeout), url], timeout + 10)
+        if rc == 0 and out.strip():
+            return out
+    if shutil.which("wget"):
+        rc, out = run(["wget", "-q", "-O", "-", "--timeout=%d" % timeout, url], timeout + 10)
+        if rc == 0 and out.strip():
+            return out
+    rc, out = run([PYTHON, "-c",
+                   "import sys,urllib.request;"
+                   "sys.stdout.write(urllib.request.urlopen(sys.argv[1],timeout=%d)"
+                   ".read().decode('utf-8','replace'))" % timeout, url], timeout + 10)
+    if rc == 0 and out.strip():
+        return out
+    raise RuntimeError("获取 %s 失败" % url)
+
+
 def fetch_json(url, timeout=30):
-    rc, out = run(["wget", "-q", "-O", "-", "--timeout=%d" % timeout, url], timeout + 10)
-    if rc != 0 or not out.strip():
-        raise RuntimeError("获取 %s 失败: %s" % (url, out[:200]))
-    return json.loads(out)
+    return json.loads(http_text(url, timeout))
+
+
+def mirror_zip_url(version):
+    return BDS_MIRROR.rstrip("/") + "/dl/Bedrock/" + version + \
+        "/Linux%E7%89%88/bedrock-server-" + version + ".zip"
 
 
 def download_file(url, dest, expected_size, jid):
     if os.path.exists(dest) and expected_size and os.path.getsize(dest) == expected_size:
         return
-    proc = subprocess.Popen(["wget", "-q", "-c", "-O", dest, url],
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if shutil.which("curl"):
+        args = ["curl", "-fsSL", "--connect-timeout", "20",
+                "--speed-limit", "8000", "--speed-time", "60"]
+        if os.path.exists(dest):
+            args += ["-C", "-"]
+        args += ["-o", dest, url]
+    elif shutil.which("wget"):
+        args = ["wget", "-q", "-c", "--timeout=60", "--tries=2", "-O", dest, url]
+    else:
+        raise RuntimeError("系统里没有 curl 也没有 wget，无法下载")
+    proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     while proc.poll() is None:
         if expected_size:
             try:
@@ -515,7 +573,7 @@ def download_file(url, dest, expected_size, jid):
                      human(expected_size)))
         time.sleep(1)
     if proc.returncode != 0:
-        raise RuntimeError("下载失败（wget 退出码 %s）" % proc.returncode)
+        raise RuntimeError("下载失败（退出码 %s）" % proc.returncode)
 
 
 def sha1_of(path):
@@ -526,19 +584,57 @@ def sha1_of(path):
     return h.hexdigest()
 
 
+def sha256_of(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def mirror_meta(version):
+    """GitHub 不可达时，从国内镜像拿版本下载信息。"""
+    body = http_text("%s/api/v1/types/BEDROCK/versions/%s?limit=10&offset=0" % (BDS_MIRROR, version))
+    for build in json.loads(body).get("builds", []):
+        if not str(build.get("uuid", "")).endswith("linux"):
+            continue
+        for f in build.get("files", []):
+            if str(f.get("url", "")).endswith(".zip"):
+                return {"download_url": f["url"], "sha256": f.get("sha256"),
+                        "size_in_bytes": f.get("size")}
+    raise RuntimeError("镜像上没有版本 %s" % version)
+
+
 def do_upgrade(version, jid):
     try:
         job_set(jid, message="读取版本信息…", progress=2)
-        meta = fetch_json(VERSION_META % version)
-        url, sha1, size = meta["download_url"], meta.get("sha1"), meta.get("size_in_bytes")
+        try:
+            meta = fetch_json(VERSION_META % version)
+        except Exception:  # noqa
+            meta = mirror_meta(version)
+        url = meta["download_url"]
+        sha1, sha256 = meta.get("sha1"), meta.get("sha256")
+        size = meta.get("size_in_bytes")
 
         dest = os.path.join(DOWNLOADS, "bedrock-server-%s.zip" % version)
         job_set(jid, message="下载服务端 %s …" % version, progress=5)
-        download_file(url, dest, size, jid)
+        last_err = None
+        for u in (mirror_zip_url(version), url):
+            try:
+                download_file(u, dest, size, jid)   # 断点续传：两个源内容相同，可以接着下
+                last_err = None
+                break
+            except Exception as e:  # noqa
+                last_err = e
+                job_set(jid, message="换个下载源重试…", progress=5)
+        if last_err is not None:
+            raise RuntimeError("下载失败：%s" % last_err)
 
-        job_set(jid, message="校验 SHA1…", progress=91)
+        job_set(jid, message="校验文件…", progress=91)
         if sha1 and sha1_of(dest) != sha1:
             raise RuntimeError("SHA1 校验失败，已中止（可删除下载文件后重试）")
+        if not sha1 and sha256 and sha256_of(dest) != sha256:
+            raise RuntimeError("SHA256 校验失败，已中止（可删除下载文件后重试）")
 
         job_set(jid, message="停止服务器…", progress=93)
         run(["systemctl", "stop", SERVICE], 120)
@@ -570,7 +666,7 @@ def do_upgrade(version, jid):
                 os.remove(target)
             shutil.move(os.path.join(tmp, item), target)
         shutil.rmtree(tmp, ignore_errors=True)
-        run(["chown", "-R", "bedrock:bedrock", MC], 120)
+        run(["chown", "-R", "%s:%s" % (MC_USER, MC_USER), MC], 120)
         for f, mode in (("start.sh", "750"), ("stop.sh", "750"), ("bedrock_server", "755")):
             fp = os.path.join(MC, f)
             if os.path.exists(fp):
@@ -990,7 +1086,7 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             os.remove(tmp)
             shutil.rmtree(stage, ignore_errors=True)
-        run(["chown", "-R", "bedrock:bedrock", target], 60)
+        run(["chown", "-R", "%s:%s" % (MC_USER, MC_USER), target], 60)
         return self.send_json({"ok": True, "name": name})
 
     def api_backup_delete(self):
@@ -1005,12 +1101,27 @@ class Handler(BaseHTTPRequestHandler):
     def api_versions(self):
         cached = read_json(os.path.join(BASE, "versions_cache.json"), {})
         if cached.get("time", 0) < time.time() - 600 or not cached.get("data"):
-            try:
-                data = fetch_json(VERSIONS_JSON)
+            data = None
+            for src in VERSIONS_SOURCES:
+                try:
+                    data = fetch_json(src)
+                    break
+                except Exception:  # noqa
+                    continue
+            if data:
                 cached = {"time": time.time(), "data": data}
                 write_json(os.path.join(BASE, "versions_cache.json"), cached)
-            except Exception as e:  # noqa
-                if not cached.get("data"):
+            elif not cached.get("data"):
+                try:                       # 最后退路：国内镜像的版本列表
+                    body = http_text("%s/api/v1/types/BEDROCK/versions" % BDS_MIRROR)
+                    vers = json.loads(body).get("game_versions", [])
+                    listed = list(reversed(vers))
+                    cached = {"time": time.time(),
+                              "data": {"linux": {"stable": vers[0] if vers else "",
+                                                 "preview": "",
+                                                 "versions": listed}}}
+                    write_json(os.path.join(BASE, "versions_cache.json"), cached)
+                except Exception as e:  # noqa
                     return self.send_json({"error": "获取版本列表失败: %s" % e}, 502)
         lin = cached["data"].get("linux", {})
         versions = list(reversed(lin.get("versions", [])))[:60]
