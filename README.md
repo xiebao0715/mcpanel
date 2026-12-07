@@ -60,10 +60,30 @@ PANEL_PORT=9000 MC_PORT=19200 SERVER_NAME="我的朋友服" bash install.sh
 | `PANEL_DIR` | `/opt/mcpanel` | 面板目录 |
 | `MC_SERVICE` | `bedrock` | systemd 服务名 |
 
-先看会做什么、不实际改动：
+安装过程是**中文向导**，每一步都会询问你（直接回车＝默认是）：
+
+```
+? 确认按以上配置开始安装？ [Y/n]
+? 安装一份独立的 glibc 兼容层（约 3MB，不会改动系统库）？ [Y/n]
+? 自动放行 firewalld 端口（19132/udp、19132/tcp、8899/tcp）？ [Y/n]
+```
+
+不想被问、全用默认值：
+
+```bash
+bash install.sh -y
+```
+
+只看看会做什么、不改动系统：
 
 ```bash
 bash install.sh --dry-run
+```
+
+命令行参数（和上面的环境变量等价）：
+
+```bash
+bash install.sh --game-port 19200 --panel-port 9000 --name "朋友服" --version 1.21.100.6 -y
 ```
 
 ## 🖥 系统要求
