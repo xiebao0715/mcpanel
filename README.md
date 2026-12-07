@@ -19,14 +19,14 @@
 ## 🚀 一键安装
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/<你的用户名>/<仓库名>/main/install.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/xiebao0715/mcpanel/main/install.sh)
 ```
 
 或者：
 
 ```bash
-git clone https://github.com/<你的用户名>/<仓库名>.git
-cd <仓库名>
+git clone https://github.com/xiebao0715/mcpanel.git
+cd mcpanel
 sudo bash install.sh
 ```
 

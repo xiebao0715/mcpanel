@@ -19,7 +19,7 @@ MC_SERVICE="${MC_SERVICE:-bedrock}"        # 服务端 systemd 服务名
 PANEL_SERVICE="${PANEL_SERVICE:-mcpanel}"  # 面板 systemd 服务名
 SERVER_NAME="${SERVER_NAME:-Bedrock Server}"
 # ↓↓↓ 发布到 GitHub 后把这里改成你自己的仓库地址（curl | bash 模式要用它下载面板文件）
-REPO_RAW="${REPO_RAW:-https://raw.githubusercontent.com/YOUR_GITHUB/YOUR_REPO/main}"
+REPO_RAW="${REPO_RAW:-https://raw.githubusercontent.com/xiebao0715/mcpanel/main}"
 DRY_RUN=0
 
 for a in "$@"; do
