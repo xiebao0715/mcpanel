@@ -66,10 +66,6 @@ ensure_pkgs() {
   esac
 }
 
-step "检查依赖"
-for c in curl wget unzip tar; do
-  command -v "$c" >/dev/null 2>&1 || { log "安装 $c"; ensure_pkgs "$c" || die "安装 $c 失败"; }
-done
 pick_python() {
   local cands=()
   [ -n "${PYBIN_OVERRIDE:-}" ] && cands+=("$PYBIN_OVERRIDE")
@@ -89,17 +85,64 @@ pick_python() {
   return 1
 }
 
-if ! PYBIN=$(pick_python); then
-  log "尝试安装 python3"
+step "检查依赖"
+have() { command -v "$1" >/dev/null 2>&1; }
+
+fix_centos7_repos() {
+  # CentOS 7 已 EOL，镜像站把 7.9.2009 的 repodata 删了，只能走 vault
+  if [ -f /etc/redhat-release ] && grep -q " 7\." /etc/redhat-release 2>/dev/null; then
+    warn "检测到 CentOS 7，尝试把软件源切到 vault.centos.org"
+    sed -i 's|^mirrorlist=|#mirrorlist=|; s|^#baseurl=http://mirror.centos.org|baseurl=http://vault.centos.org|' /etc/yum.repos.d/CentOS-*.repo 2>/dev/null || true
+    yum clean all >/dev/null 2>&1 || true
+    return 0
+  fi
+  return 1
+}
+
+install_pkg() {
   case "$PM" in
-    apt) DEBIAN_FRONTEND=noninteractive apt-get update -qq || true
-         DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 python3-pip || true ;;
-    dnf|yum) "$PM" install -y -q python3 python39 python311 2>/dev/null || true ;;
+    apt) DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$@" >/dev/null 2>&1 ;;
+    dnf) dnf install -y -q "$@" >/dev/null 2>&1 ;;
+    yum) yum install -y -q "$@" >/dev/null 2>&1 ;;
   esac
-  PYBIN=$(pick_python) || die "需要 Python 3.8 或更高版本。CentOS 7 等老系统已停止维护，建议换 Ubuntu 22.04 / Debian 12；或用 PYBIN_OVERRIDE=/path/to/python3 bash install.sh 指定解释器"
+}
+
+try_install() {
+  local pkg="$1" cmd="$2"
+  have "$cmd" && return 0
+  log "安装 $pkg…"
+  install_pkg "$pkg" && have "$cmd" && return 0
+  if fix_centos7_repos; then
+    log "重试安装 $pkg…"
+    install_pkg "$pkg" && have "$cmd" && return 0
+  fi
+  return 1
+}
+
+# 下载工具：curl / wget 有一个就行
+if ! have curl && ! have wget; then
+  try_install curl curl || try_install wget wget || die "需要 curl 或 wget 之一"
+fi
+have tar || try_install tar tar || die "需要 tar"
+
+# Python 3.8+
+if ! PYBIN=$(pick_python 2>/dev/null); then
+  log "未找到 Python 3.8+，尝试安装…"
+  install_pkg python3 >/dev/null 2>&1 || fix_centos7_repos
+  install_pkg python3 >/dev/null 2>&1 || true
+  PYBIN=$(pick_python) || die "需要 Python 3.8 或更高版本。CentOS 7 已停止维护且软件源失效，建议换 Ubuntu 22.04 / Debian 12；或用 PYBIN_OVERRIDE=/path/to/python3 bash install.sh 指定解释器"
 fi
 PYVER=$("$PYBIN" -c 'import sys;print("%d.%d"%sys.version_info[:2])')
 log "Python $PYVER ($PYBIN)"
+log "下载工具 $(have wget && echo wget || echo curl)"
+
+# 解压工具：没有 unzip 就用 python 的 zipfile
+if ! have unzip; then
+  log "没有 unzip，改用 python 解压"
+  UNZIP_MODE=python
+else
+  UNZIP_MODE=unzip
+fi
 
 ARCH=$(uname -m)
 case "$ARCH" in
@@ -110,7 +153,52 @@ log "架构 $ARCH"
 
 # ---------------- 版本解析 ----------------
 step "解析最新的 Bedrock 服务端版本"
-fetch_json() { curl -fsSL --max-time 30 "$1" 2>/dev/null || wget -q -O - --timeout=30 "$1"; }
+fetch_json() {
+  local url=$1
+  if command -v curl >/dev/null 2>&1 && curl -fsSL --max-time 30 "$url" 2>/dev/null; then return 0; fi
+  if command -v wget >/dev/null 2>&1 && wget -q -O - --timeout=30 "$url" 2>/dev/null; then return 0; fi
+  if [ -n "${PYBIN:-}" ]; then
+    "$PYBIN" - "$url" <<'PYEOF' 2>/dev/null && return 0
+import sys, urllib.request
+print(urllib.request.urlopen(sys.argv[1], timeout=30).read().decode())
+PYEOF
+  fi
+  return 1
+}
+
+# 用 python 下载（老系统 curl 会卡死时最可靠）
+download_with_python() {
+  local url=$1 dest=$2
+  "$PYBIN" - "$url" "$dest" <<'PYEOF'
+import sys, os, urllib.request
+url, dest = sys.argv[1], sys.argv[2]
+req = urllib.request.Request(url, headers={"User-Agent": "mcpanel-installer"})
+tmp = dest + ".part"
+try:
+    with urllib.request.urlopen(req, timeout=60) as r, open(tmp, "wb") as f:
+        total = int(r.headers.get("Content-Length") or 0)
+        got, mark = 0, -10
+        while True:
+            chunk = r.read(1 << 20)
+            if not chunk:
+                break
+            f.write(chunk)
+            got += len(chunk)
+            if total:
+                pct = got * 100 // total
+                if pct - mark >= 10:
+                    mark = pct
+                    print("  已下载 %d%%（%d/%d MB）" % (pct, got >> 20, total >> 20), flush=True)
+    if total and os.path.getsize(tmp) != total:
+        raise RuntimeError("大小不符")
+    os.replace(tmp, dest)
+except Exception as e:
+    print("  下载失败:", e, file=sys.stderr)
+    try: os.remove(tmp)
+    except OSError: pass
+    sys.exit(1)
+PYEOF
+}
 
 VERSAJAX="https://raw.githubusercontent.com/Bedrock-OSS/BDS-Versions/main/versions.json"
 if [ "$MC_VERSION" = "latest" ]; then
@@ -168,8 +256,16 @@ if [ "$NEED_DL" = "1" ]; then
   log "从 minecraft.net 下载（约 100MB，耐心等）…"
   if command -v wget >/dev/null 2>&1; then
     wget -c --tries=3 --timeout=30 --progress=dot:giga -O "$TMPZIP" "$DL_URL" || true
-  else
-    curl -fL --retry 3 --connect-timeout 20 -o "$TMPZIP" "$DL_URL" || true
+  fi
+  if [ ! -s "$TMPZIP" ]; then
+    warn "wget 不可用或失败，改用 python 下载"
+    rm -f "$TMPZIP"
+    download_with_python "$DL_URL" "$TMPZIP" || true
+  fi
+  if [ ! -s "$TMPZIP" ] && command -v curl >/dev/null 2>&1; then
+    warn "python 下载失败，最后尝试 curl"
+    rm -f "$TMPZIP"
+    curl -fL --retry 3 --connect-timeout 20 --max-time 1200 -o "$TMPZIP" "$DL_URL" || true
   fi
 fi
 [ -s "$TMPZIP" ] || die "下载失败：$DL_URL\n   可手动下载后放到 $TMPZIP 再重新运行"
@@ -188,7 +284,11 @@ if [ -f "$SERVER_DIR/server.properties" ]; then
   OLD_PROPS="$SERVER_DIR/server.properties.bak"
   cp -f "$SERVER_DIR/server.properties" "$OLD_PROPS"
 fi
-unzip -oq "$TMPZIP" -d "$SERVER_DIR"
+if [ "${UNZIP_MODE:-unzip}" = "python" ]; then
+  "$PYBIN" -m zipfile -e "$TMPZIP" "$SERVER_DIR"
+else
+  unzip -oq "$TMPZIP" -d "$SERVER_DIR"
+fi
 chmod +x "$SERVER_DIR/bedrock_server" 2>/dev/null || true
 
 # ---------------- glibc 兼容层 ----------------

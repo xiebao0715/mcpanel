@@ -75,6 +75,7 @@ bash install.sh --dry-run
 - 已放行端口：`MC_PORT/udp`、`MC_PORT/tcp`（新版 nethernet 用 TCP 信令）、`PANEL_PORT/tcp`
 
 > **CentOS 7 这类老系统**：官方服务端要求 glibc ≥ 2.26，脚本会自动装一份独立的 glibc 兼容层（不动系统库）。
+> CentOS 7 已 EOL、官方镜像源失效，脚本会自动把 yum 源切到 `vault.centos.org` 再装依赖；如果仍然失败，建议直接换 Ubuntu 22.04 / Debian 12。
 
 > **云服务器**：还要去控制台「安全组」放行同样端口，否则外网连不上。
 
