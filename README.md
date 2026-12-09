@@ -183,7 +183,7 @@ cat /opt/mcpanel/初始密码.txt    # 忘了面板密码
 **面板打不开？**
 `systemctl status mcpanel` 看状态，`journalctl -u mcpanel -n 50` 看报错；再确认云控制台安全组放行了 `PANEL_PORT`。
 
-## 客户端文件
+## 📁 客户端文件
 
 - 游戏文件下载:https://mcdl.xbu.hk/be/stable
 
