@@ -18,8 +18,7 @@
 
 ## 🚀 一键安装
 
-- 服务器连接工具:https://ssh.hfkjvip.cn/
-
+服务器连接工具:https://ssh.hfkjvip.cn/
 
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/xiebao0715/mcpanel/main/install.sh)
