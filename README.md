@@ -187,7 +187,7 @@ cat /opt/mcpanel/初始密码.txt    # 忘了面板密码
 
 ## 📁 客户端文件
 
-- 游戏文件下载:https://mcdl.xbu.hk/be/stable
+游戏文件下载:https://mcdl.xbu.hk/be/stable
 
 ## 📜 许可
 
