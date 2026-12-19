@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>基岩服管理面板</title>
+<title>MC基岩版服务器控制面板</title>
 <style>
 :root{--bg:#0f1418;--card:#171f26;--line:#243039;--txt:#e6edf3;--dim:#8b9aa8;--acc:#43d17c;--warn:#f0b34a;--bad:#e5534b;--blue:#4aa8f0}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -37,6 +37,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
 th{color:var(--dim);font-weight:500;font-size:12px}
 td.n{text-align:right;white-space:nowrap}
+td.actions{text-align:right;white-space:nowrap}
 input,select,textarea{width:100%;background:#0d1418;border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:9px 10px;font:inherit}
 textarea{min-height:120px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
 label{display:block;font-size:13px;color:var(--dim);margin:10px 0 4px}
@@ -52,20 +53,35 @@ pre{background:#0a1014;border:1px solid var(--line);border-radius:10px;padding:1
 .hide{display:none!important}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#20303a;border:1px solid var(--line);color:var(--txt);padding:10px 16px;border-radius:10px;font-size:14px;z-index:99;max-width:90vw}
 .toast.err{border-color:#6d2b28;color:#ffb4b0}
+@media (max-width:720px){
+  .wrap{padding:0 10px 90px}
+  .card{padding:12px}
+  #worlds table,#backups table,#playerlist table{display:block;width:100%}
+  #worlds thead,#backups thead,#playerlist thead{display:none}
+  #worlds tbody,#backups tbody,#playerlist tbody{display:block}
+  #worlds tbody tr,#backups tbody tr,#playerlist tbody tr{display:block;background:#121a20;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 10px}
+  #worlds tbody tr:last-child,#backups tbody tr:last-child,#playerlist tbody tr:last-child{margin-bottom:0}
+  #worlds td,#backups td,#playerlist td{display:block;width:auto;border:0;padding:2px 0;text-align:left;white-space:normal;overflow-wrap:anywhere}
+  #worlds td[data-label]::before,#backups td[data-label]::before,#playerlist td[data-label]::before{content:attr(data-label) "：";color:var(--dim);font-size:12px}
+  #worlds td.actions,#backups td.actions,#playerlist td.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+  #worlds td.actions button,#backups td.actions button,#playerlist td.actions button{flex:1 1 0;min-width:72px;padding:8px 10px;font-size:13px}
+  #playerlist td.perm{margin-top:6px}
+  #worlds td:first-child .dim{font-size:11px;margin-top:2px}
+  #backups td.mono{word-break:break-all}
+}
 </style>
 </head>
 <body>
 
 <div id="login" class="hide">
-  <h1>基岩服管理面板</h1>
-  <p>38.76.202.17</p>
+  <h1>MC基岩版服务器控制面板</h1>
   <div class="card">
     <label>密码</label>
     <input id="pwd" type="password" placeholder="请输入密码" autocomplete="current-password">
     <div class="row" style="margin-top:12px">
       <button class="pri" style="flex:1" onclick="login()">登录</button>
     </div>
-    <p class="dim" style="margin:12px 0 0">初始密码在服务器 /opt/mcpanel/初始密码.txt</p>
+    <p class="dim" style="margin:12px 0 0">写宝</p>
   </div>
 </div>
 
@@ -353,17 +369,17 @@ async function loadPlayers(){
       $('playerlist').textContent='还没有玩家进过服。玩家第一次进服后会自动出现在这里（含最后在线时间和累计时长）。';
       return;
     }
-    $('playerlist').innerHTML='<table><tr><th>玩家</th><th>权限</th><th></th></tr>'+
+    $('playerlist').innerHTML='<table><thead><tr><th>玩家</th><th>权限</th><th></th></tr></thead><tbody>'+
       r.players.map(p=>`<tr>
         <td>${esc(p.name)}
           <div class="dim" style="font-size:12px">${p.online?'<span class="pill on">在线</span>':'最后在线 '+esc(p.last_text)} · 累计 ${esc(p.play_text)}</div>
           <div class="dim mono" style="font-size:11px">xuid ${esc(p.xuid)}${p.allowlisted?' · 白名单':''}</div></td>
-        <td><select onchange="setPerm('${esc(p.name)}','${esc(p.xuid)}',this.value)">${
+        <td class="perm" data-label="权限"><select data-name="${esc(p.name)}" data-xuid="${esc(p.xuid)}" onchange="setPerm(this.dataset.name,this.dataset.xuid,this.value)">${
           ['member','operator','visitor'].map(v=>`<option value="${v}"${p.permission===v?' selected':''}>${{member:'玩家',operator:'管理员',visitor:'访客'}[v]}</option>`).join('')
         }</select></td>
-        <td class="n">${p.online?`<button class="sm warn" onclick="kick('${esc(p.name)}')">踢出</button>`:''}
-        <button class="sm" onclick="toggleAllow('${esc(p.name)}','${esc(p.xuid)}',${p.allowlisted?'false':'true'})">${p.allowlisted?'移出白名单':'加入白名单'}</button></td>
-      </tr>`).join('')+'</table>';
+        <td class="actions">${p.online?`<button class="sm warn" data-name="${esc(p.name)}" onclick="kick(this.dataset.name)">踢出</button>`:''}
+        <button class="sm" data-name="${esc(p.name)}" data-xuid="${esc(p.xuid)}" data-add="${p.allowlisted?'false':'true'}" onclick="toggleAllow(this.dataset.name,this.dataset.xuid,this.dataset.add==='true')">${p.allowlisted?'移出白名单':'加入白名单'}</button></td>
+      </tr>`).join('')+'</tbody></table>';
   }catch(e){$('playerlist').textContent=e.message}
 }
 
@@ -407,12 +423,12 @@ async function loadWorlds(){
   try{
     const r=await api('/api/worlds');
     if(!r.worlds.length){$('worlds').textContent='还没有世界';return}
-    $('worlds').innerHTML='<table><tr><th>世界</th><th>大小</th><th>修改时间</th><th></th></tr>'+
+    $('worlds').innerHTML='<table><thead><tr><th>世界</th><th>大小</th><th>修改时间</th><th></th></tr></thead><tbody>'+
       r.worlds.map(w=>`<tr><td>${esc(w.display)}<div class="dim mono">${esc(w.name)}${w.active?' · 使用中':''}</div></td>
-        <td class="n">${esc(w.size)}</td><td class="dim">${esc(w.mtime)}</td>
-        <td class="n">${w.active?'':`<button class="sm pri" onclick="activateWorld('${esc(w.name)}')">切换</button>`}
-        <button class="sm" onclick="backupWorld('${esc(w.name)}')">备份</button>
-        ${w.active?'':`<button class="sm bad" onclick="delWorld('${esc(w.name)}')">删除</button>`}</td></tr>`).join('')+'</table>';
+        <td class="n" data-label="大小">${esc(w.size)}</td><td class="dim" data-label="修改时间">${esc(w.mtime)}</td>
+        <td class="actions">${w.active?'':`<button class="sm pri" data-name="${esc(w.name)}" onclick="activateWorld(this.dataset.name)">切换</button>`}
+        <button class="sm" data-name="${esc(w.name)}" onclick="backupWorld(this.dataset.name)">备份</button>
+        ${w.active?'':`<button class="sm bad" data-name="${esc(w.name)}" onclick="delWorld(this.dataset.name)">删除</button>`}</td></tr>`).join('')+'</tbody></table>';
   }catch(e){$('worlds').textContent=e.message}
 }
 
@@ -438,11 +454,11 @@ async function loadBackups(){
   try{
     const r=await api('/api/backups');
     if(!r.backups.length){$('backups').textContent='还没有备份';return}
-    $('backups').innerHTML='<table><tr><th>文件</th><th>大小</th><th></th></tr>'+
+    $('backups').innerHTML='<table><thead><tr><th>文件</th><th>大小</th><th></th></tr></thead><tbody>'+
       r.backups.map(b=>`<tr><td class="mono" style="font-size:12px">${esc(b.name)}<div class="dim">${esc(b.mtime)}</div></td>
-      <td class="n">${esc(b.size)}</td>
-      <td class="n"><button class="sm" onclick="dlBackup('${esc(b.name)}')">下载</button>
-      <button class="sm bad" onclick="delBackup('${esc(b.name)}')">删</button></td></tr>`).join('')+'</table>';
+      <td class="n" data-label="大小">${esc(b.size)}</td>
+      <td class="actions"><button class="sm" data-name="${esc(b.name)}" onclick="dlBackup(this.dataset.name)">下载</button>
+      <button class="sm bad" data-name="${esc(b.name)}" onclick="delBackup(this.dataset.name)">删</button></td></tr>`).join('')+'</tbody></table>';
   }catch(e){$('backups').textContent=e.message}
 }
 function dlBackup(name){
