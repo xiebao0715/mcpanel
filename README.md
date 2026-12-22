@@ -191,6 +191,14 @@ cat /opt/mcpanel/初始密码.txt    # 忘了面板密码
 
 游戏文件下载:https://mcdl.xbu.hk/be/stable
 
+## 打赏支持
+
+可以请喝杯咖啡吗
+
+| 支付宝 | 微信 |
+| --- | --- |
+| ![支付宝](img/支付宝.png) | ![微信](img/微信.png) |
+
 ## 📜 许可
 
 MIT
