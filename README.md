@@ -191,7 +191,7 @@ cat /opt/mcpanel/初始密码.txt    # 忘了面板密码
 
 游戏文件下载:https://mcdl.xbu.hk/be/stable
 
-## 打赏支持
+## 🧧 打赏支持
 
 可以请喝杯咖啡吗
 
